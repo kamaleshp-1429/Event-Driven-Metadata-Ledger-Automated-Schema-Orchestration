@@ -1,0 +1,42 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Infrastructure as Code: Glue VPC Networking and RDS Ingress Rules'
+
+Parameters:
+  VpcId:
+    Type: AWS::EC2::VPC::Id
+    Description: 'Select the VPC where your RDS and Glue components reside.'
+
+  RdsSecurityGroupId:
+    Type: String
+    Description: 'The ID of the existing Security Group attached to your RDS instance (e.g., sg-xxxxxxxx).'
+
+Resources:
+  # Security Group for Glue workers to communicate within the VPC
+  GlueRDSCrawlerSG:
+    Type: AWS::EC2::SecurityGroup
+    Properties:
+      GroupDescription: 'Security group for AWS Glue JDBC connection workers'
+      VpcId: !Ref VpcId
+      SecurityGroupIngress:
+        # Self-referencing rule: Required for Glue drivers to coordinate
+        - IpProtocol: tcp
+          FromPort: 0
+          ToPort: 65535
+          SourceSecurityGroupId: !Ref GlueRDSCrawlerSG
+
+  # Ingress rule to allow Glue to access the RDS instance on Port 5432
+  RDSSecurityGroupIngress:
+    Type: AWS::EC2::SecurityGroupIngress
+    Properties:
+      GroupId: !Ref RdsSecurityGroupId
+      IpProtocol: tcp
+      FromPort: 5432
+      ToPort: 5432
+      SourceSecurityGroupId: !Ref GlueRDSCrawlerSG
+
+Outputs:
+  GlueSecurityGroupId:
+    Description: 'The ID of the Glue Security Group to be used in the Glue Connection.'
+    Value: !Ref GlueRDSCrawlerSG
+    Export:
+      Name: !Sub "${AWS::StackName}-GlueSecurityGroupId"

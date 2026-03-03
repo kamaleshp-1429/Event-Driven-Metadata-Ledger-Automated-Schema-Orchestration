@@ -1,0 +1,14 @@
+# ===========================================================================
+# Project: Event-Driven Metadata Ledger
+# Description: Python dependencies for the S3-to-RDS Lambda ingestion function.
+# ===========================================================================
+
+# Use the binary version for AWS Lambda compatibility.
+# Standard psycopg2 requires C-compiler libraries (libpq) which Lambda doesn't
+# have natively installed. The binary wheel includes these dependencies.
+psycopg2-binary==2.9.9
+
+# AWS SDK for Python.
+# Note: boto3 is pre-installed in the AWS Lambda runtime environment,
+# but it is included here for local testing and virtual environment parity.
+boto3>=1.34.0

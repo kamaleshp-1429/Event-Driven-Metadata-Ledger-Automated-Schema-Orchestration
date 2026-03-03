@@ -1,0 +1,63 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: 'Infrastructure as Code: AWS Glue JDBC Connection and Crawler Orchestration'
+
+Parameters:
+  RdsPrivateIP:
+    Type: String
+    Description: 'The private IPv4 address of your RDS instance (e.g., 172.31.x.x).'
+    Default: '127.0.0.1'
+
+  SubnetId:
+    Type: AWS::EC2::Subnet::Id
+    Description: 'The specific Subnet ID where the Glue ENI will be created.'
+
+  GlueSecurityGroupId:
+    Type: String
+    Description: 'The Security Group ID created in the networking stack.'
+
+  DatabasePassword:
+    NoEcho: true
+    Type: String
+    Description: 'The password for the RDS postgres user.'
+
+Resources:
+  # JDBC Connection for RDS PostgreSQL
+  MyJDBCConnection:
+    Type: AWS::Glue::Connection
+    Properties:
+      CatalogId: !Ref AWS::AccountId
+      ConnectionInput:
+        Name: 'rds-postgres-conn'
+        ConnectionType: JDBC
+        ConnectionProperties:
+          # Injects the private IP into the connection string
+          JDBC_CONNECTION_URL: !Sub "jdbc:postgresql://${RdsPrivateIP}:5432/postgres"
+          USERNAME: 'postgres'
+          PASSWORD: !Ref DatabasePassword
+          JDBC_ENFORCE_SSL: 'false' # Maintaining tested connection state
+        PhysicalConnectionRequirements:
+          SubnetId: !Ref SubnetId
+          SecurityGroupIdList:
+            - !Ref GlueSecurityGroupId
+          AvailabilityZone: !GetAtt [MySubnet, AvailabilityZone]
+
+  # Glue Crawler to map the RDS metadata into the Data Catalog
+  MyRDSCrawler:
+    Type: AWS::Glue::Crawler
+    Properties:
+      Name: 's3-file-log-crawl'
+      Role: 'service-role/AWSGlueServiceRole-S3Access' # Ensure this role exists
+      DatabaseName: 's3_inventory_catalog'
+      Targets:
+        JdbcTargets:
+          - ConnectionName: !Ref MyJDBCConnection
+            Path: 'postgres/public/s3_file_logs'
+      SchemaChangePolicy:
+        UpdateBehavior: 'UPDATE_IN_DATABASE'
+        DeleteBehavior: 'LOG'
+
+  # Helper to find the AZ for the selected Subnet
+  MySubnet:
+    Type: AWS::EC2::Subnet
+    Properties:
+      VpcId: !Ref AWS::NoValue # This is a dummy resource to fetch attributes if needed
